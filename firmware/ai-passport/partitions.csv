@@ -1,0 +1,10 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# factory 6.5MB:字库扩到 GB2312 全集 6763 字(一级+二级,人名地名用字)后 app 变大,
+#   从 5MB 扩到 6.5MB;storage 相应缩到 1.44MB —— 头像位槽 36KB + LOGO 8KB 仅占
+#   万分之三,剩余空间够 30+ 个未来槽位。
+# ⚠ 分区布局相对旧固件有变:升级必须整包重刷(merge-bin @0x0),整包刷会清空 NVS。
+#   仅更新固件时可用「分区表+app 分区分别刷」保留 NVS(见 docs/flashing.md)。
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+factory,  app,  factory, 0x10000,  0x680000,
+storage,  data, 0x40,    0x690000, 0x170000,

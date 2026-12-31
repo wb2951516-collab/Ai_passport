@@ -1,0 +1,11 @@
+set pagination off
+set confirm off
+break sim_shim.c:0 if 0
+break badge_config_save
+commands
+silent
+bt 6
+continue
+end
+run --ctl ctl
+quit

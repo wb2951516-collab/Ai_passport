@@ -1,0 +1,67 @@
+# >>> Comet managed project state >>>
+!/.comet/
+/.comet/*
+!/.comet/config.yaml
+# <<< Comet managed project state <<<
+
+# Python
+__pycache__/
+*.pyc
+
+# ESP-IDF 框架与构建产物（可再生成）
+/_idf/
+firmware/ai-passport/build/
+firmware/ai-passport/build.*/
+firmware/ai-passport/build_*/
+firmware/ai-passport/managed_components/
+firmware/ai-passport/sdkconfig.old
+out/
+
+# 模拟器构建与截图输出
+tools/simulator/build/
+tools/simulator/shots/
+
+# 外部工具二进制（ffmpeg 等，体积过大不入库）
+tools/assets/_bin/
+
+# 上游 FoloToy/ai-passport 的原始 .git 备份（改自 firmware/ai-passport/.git，不入库）
+firmware/ai-passport/.git.foloy-upstream/
+
+# 备份文件
+*.bak
+
+# AI/工具本地状态
+.claude/
+.mimosa/
+.v2c/
+.video_agent/
+.workbuddy/
+
+# 本地一次性调试脚本/串口抓取/日志(根目录 _*.py、*.log、*.txt 均为工作区临时物)
+/_*.py
+/*.log
+/*.txt
+/_boot_raw.txt
+/gate_out.log
+# 模拟器网页预览的帧缓冲/虚拟按键文件
+tools/simulator/ctl/
+# 已停用脚本(本地保留但不入库)
+/_ble_panel_test.py
+/_boot_full.py
+/_cap.py
+/_iram_budget.py
+/_live_probe.py
+/_load_regression.py
+/_mem_budget.py
+/_ports.py
+/_push_listen.py
+/_regen_fonts.py
+/_serial_hard.py
+/_serial_log2.py
+/_serial_net.py
+/_serial_panic.py
+/_show.py
+/_show2.py
+/_verify_boot_guard.py
+/_wait_port.py
+tools/assets/video_frames.py

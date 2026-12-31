@@ -1,0 +1,157 @@
+# --- 目标芯片 ---
+CONFIG_IDF_TARGET="esp32c3"
+# 注:ESP32-C3 无 PSRAM,故不设 CONFIG_SPIRAM。
+
+# --- Flash ---
+# FoloToy AI Passport 当前产品/固件基线使用 8MB Flash。
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+# 固定 8MB 镜像头，关闭 detect，便于 idf.py merge-bin。
+CONFIG_ESPTOOLPY_HEADER_FLASHSIZE_UPDATE=n
+# 默认模板只保留 NVS、PHY data 和占用剩余空间的 factory app；用户可按需修改。
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+
+# --- 控制台:USB-Serial-JTAG(C3 原生 USB,GPIO18/19)---
+# 不用 UART0:其默认 TX=GPIO21 与本板背光引脚冲突。
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# --- LVGL ---
+CONFIG_LV_COLOR_DEPTH_16=y
+# 20 ms display refresh period targets up to 50 FPS when rendering and SPI
+# transfer complete within the same budget.
+CONFIG_LV_DEF_REFR_PERIOD=20
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+# LVGL 内置 malloc 池大小。
+# ⚠ 必须使用字节单位的 CONFIG_LV_MEM_SIZE。LVGL 9.x 起 `LV_MEM_SIZE_KILOBYTES`
+#   已被标记 DEPRECATED(见 managed_components/lvgl__lvgl/Kconfig:116，default 0)
+#   且不再参与求值，而 LV_MEM_SIZE 无任何从 KB 变量派生的 default，恒定取 65536，
+#   会静默吃掉 64KB 静态 RAM(.bss)，进而导致 WiFi softAP 堆不足崩溃。
+#   二维码画布 BADGE_QR_SIZE=96 → 96x96x2 = 18,432 B，加控件树/绘制描述符，
+#   32KB 留约 13KB 余量(WiFi 缓冲已瘦身，堆另由下方 IRAM 回收补足)。
+#   调整后务必核对产物：`nm --print-size` 中 work_mem_int.0 应 = 0x8000。
+CONFIG_LV_MEM_SIZE=32768
+# 字库子集压缩(lv_font_conv 去掉 --no-compress 后生成 compressed bitmaps):
+# 3761 字 × 3 档字号未压缩 1.71MB,压缩后省约 1/3。app 分区从 5MB 挤出余量的关键。
+CONFIG_LV_USE_FONT_COMPRESSED=y
+
+# --- 系统 ---
+CONFIG_FREERTOS_HZ=1000
+
+# panic 后延时 3s 再重启:留出串口抓取与 esptool 打断窗口,
+# 同时避免紧密重启循环持续擦写 Flash。
+CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=3
+
+# --- IRAM 归还系统堆 ---
+# ⚠ ESP32-C3 的 IRAM(0x4038_0000) 与 DRAM(0x3FC8_0000) 是同一块物理 SRAM 的
+#   两个地址别名(链接脚本的 .dram0.dummy 占位恰等于 .iram0.text 长度即为佐证)。
+#   因此把代码移回 Flash 可等量增加系统堆。修复前 .iram0.text 已达 117,224 B，
+#   占 384KB SRAM 的 29.8%，是仅次于 LVGL 池的内存消耗大户。
+#
+# ⛔ 切勿启用 CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH。
+#   它虽能再省约 7.8KB(heap/tlsf 占 IRAM 6,968 B + .data 848 B)，但
+#   components/esp_driver_spi/Kconfig:22-28 中 SPI_MASTER_ISR_IN_IRAM 的约束是
+#       depends on !HEAP_PLACE_FUNCTION_INTO_FLASH
+#   一旦启用，会连带关闭 SPI_MASTER_ISR_IN_IRAM 及其 select 的
+#   ESP_SPI_BUS_LOCK_ISR_FUNCS_IN_IRAM —— 即把显示(SPI Master + DMA)路径的
+#   中断服务移出 IRAM，属缓存关闭期(cache-disabled)安全项。
+#   本工牌以屏幕为主功能，用 7.8KB 换这项风险不划算，故保持关闭(默认即为 n)。
+#
+# 显式钉住显示路径的中断放置，避免日后被上述依赖关系间接翻转。
+CONFIG_SPI_MASTER_ISR_IN_IRAM=y
+#
+# WiFi RX 数据面移出 IRAM。IDF Kconfig 原文(components/esp_wifi/Kconfig:292-299):
+#   "When this option is disabled, more than 17Kbytes of IRAM memory will be saved
+#    but Wi-Fi performance will be reduced."
+# 取舍:本设备仅需天气 JSON、配置面板与 128kbps 音频流，吞吐远未饱和。
+# 注意:保守起见保留 CONFIG_ESP_WIFI_IRAM_OPT=y(主处理路径时序不变)，
+#       仅当实测堆仍不足时才考虑关闭。
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+
+# --- WiFi 缓冲瘦身(工牌轻负载:面板/天气/电台流;默认值按重度吞吐配置,吃掉约 40KB) ---
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=3
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_RX_MGMT_BUF_NUM_DEF=3
+CONFIG_ESP_WIFI_MGMT_SBUF_NUM=8
+
+# --- Bluetooth LE / NimBLE ---
+# ESP32-C3 仅支持 BLE；工牌只需非连接广播(broadcaster),不开 peripheral/central。
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=0
+CONFIG_BT_NIMBLE_HOST_BASED_PRIVACY=n
+CONFIG_BT_NIMBLE_NVS_PERSIST=n
+# 广播器-only 场景收紧 NimBLE / BLE 控制器内存池。
+# ⚠ 原先写的 MSYS1_POOL_SIZE / MSYS2_POOL_SIZE 在本版 IDF 的 Kconfig 中
+#   **根本不存在**(host/nimble/Kconfig.in 无此符号)，属静默失效的死配置，
+#   与 LVGL 那处是同一类问题。以下为实际生效的符号名，均取自 Kconfig 原文。
+#
+# 依据:main/badge_ble.c 仅用 ble_gap_adv_start(conn_mode=BLE_GAP_CONN_MODE_NON)
+#       做非连接广播，且全工程无 ble_gap_disc_*/esp_wifi_scan 之外的扫描需求。
+# MSYS_1 默认 12x256=3,072 B(用于 GATT prepare write，本工程未注册 GATT 服务)
+CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=6
+# MSYS_2 默认 24x320=7,680 B
+CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=8
+# ACL 数据缓冲默认 24x255=6,120 B(仅连接态 L2CAP 使用；MAX_CONNECTIONS=0)
+CONFIG_BT_NIMBLE_TRANSPORT_ACL_FROM_LL_COUNT=4
+# 高优先级 HCI 事件缓冲默认 30x70=2,100 B
+CONFIG_BT_NIMBLE_TRANSPORT_EVT_COUNT=8
+# BLE 活动实例数。IDF 原文(controller/esp32c3/Kconfig.in:9-14):
+#   "Each instance needs to consume 828 bytes" → 6x828=4,968 B；纯广播 2 个足够
+#   (1 个非连接广播集 + 1 个余量)。
+CONFIG_BT_CTRL_BLE_MAX_ACT=2
+# 不扫描，故缩减重复过滤缓存(默认 100，range 10-1000)与广播上报缓存(默认 100，range 50-1000)
+CONFIG_BT_CTRL_SCAN_DUPL_CACHE_SIZE=10
+CONFIG_BT_CTRL_BLE_ADV_REPORT_FLOW_CTRL_NUM=50
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=64
+
+# --- BLE 配网(手机经 BLE 下发热点凭据,免去"手机要去连 badge AP"这一步) ---
+# 这是本项目 OOM 修复后新增的能力,代价是 NimBLE 要为 1 条连接准备缓冲,
+# 属永久性 RAM 开销,须用启动日志的 [HEAP] 表复测(改动前稳态 free≈39.5KB)。
+# ⚠ 未采用 ESP-IDF 的 wifi_prov_mgr/protocomm:它会自行接管 WiFi 模式并拉起
+#   softAP,绕过 badge_net.c 的 set_mode_maybe_ap() 堆预检 —— 那正是本项目
+#   OOM 崩溃的入口。故只实现最小自定义 GATT(见 badge_ble_prov.c)。
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+# MTU 需容纳单包下发的电台列表(每行"名称|URL",约 500 字节)
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=512
+
+# --- 工牌应用(lucky-badge)---
+# 二维码控件(LVGL libs/qrcode),内容来自 NVS 配置。
+CONFIG_LV_USE_QRCODE=y
+# ⚠ 纠正一处长期失效的配置:这里原本只写 USE_TICKLESS_IDLE 并注释"空闲自动降频",
+#   但 **tickless idle 与 DFS 都由 CONFIG_PM_ENABLE 统辖** —— PM 不开时两项都不生效,
+#   那条注释一直是假的。现在显式打开 PM,并在 main.c 用 esp_pm_configure() 设定 DFS。
+# 不开 light sleep:本机显示走 SPI,休眠唤醒路径的收益/风险不划算。
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+
+# --- 电源管理(DFS) ---
+CONFIG_PM_ENABLE=y
+CONFIG_PM_DFS_INIT_AUTO=n
+# BLE 控制器在广播间隔之间进入 modem sleep(默认关闭,射频不再常亮)。
+CONFIG_BT_CTRL_MODEM_SLEEP=y
+
+# --- mbedTLS:动态缓冲(HTTPS 必需) ---
+# ⚠ 实测故障:设备联网后 DNS 与明文 HTTP(TCP80) 均正常,但所有 HTTPS(443) 都失败
+#   (ESP_ERR_HTTP_CONNECT / "Connection failed, sock < 0"),对 open-meteo 与百度
+#   表现一致 —— 说明不是网络封锁,而是 TLS 握手失败。
+#   原因:未启用动态缓冲时,mbedTLS 会一次性申请 IN_CONTENT_LEN(16KB)+OUT(4KB)
+#   外加证书链解析等,合计约 30KB **连续**堆;而联网稳态的 largest 仅约 24~25.6KB
+#   (总空闲 35KB 但碎片化)。启用动态缓冲后按需分块申请,可显著降低连续块要求。
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+# TLS 输入缓冲从默认 16KB 降到 4KB。
+# 依据(实测,非估算):收音机握手前 [HEAP] free=17,284 / largest=9,216,
+# 而证书消息要按 IN_CONTENT_LEN 申请缓冲 ⇒ 16KB 必然失败,报
+# X509_ALLOC_FAILED(-0x2880)。降到 4KB 后 9,216 的连续块足够,
+# 且剩余 ~5KB 可给 X509 解析。本工程的 TLS 负载只有小 JSON(天气)
+# 与音频流(记录普遍 <=4KB),4KB 输入缓冲够用。
+CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN=y
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=4096
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096
