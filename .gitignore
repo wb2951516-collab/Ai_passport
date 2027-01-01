@@ -65,3 +65,21 @@ tools/simulator/ctl/
 /_verify_boot_guard.py
 /_wait_port.py
 tools/assets/video_frames.py
+
+# ===== 以下为「仅本地保留、永不推送到开源仓库」的内容 =====
+# 来源 backup/pre-opensource-v2 分支,从那里 checkout 回工作区后由本段忽略。
+# 个人/企业内部素材
+/好文笔记/
+/tools/assets/make_notes.py
+# 飞书妙记相关(功能已下线,文档与宏仅本地存档)
+/docs/phone/macrodroid-miaoji.json
+/docs/phone/macrodroid-miaoji.md
+/docs/feishu-integration.md
+/docs/comet/
+# 设备 NVS 分区转储(含 WiFi 密码,绝对不能外泄)
+/nvs_*.bin
+# 根目录调试日志/串口抓取
+/*.log
+/*.txt
+# 模拟器网页预览的帧缓冲/虚拟按键文件
+tools/simulator/ctl/
